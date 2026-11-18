@@ -1,0 +1,11 @@
+Generated with the built-in image_gen tool.
+
+Use case: logo-brand
+Asset type: master artwork for Rope, a minimal native macOS app that connects a local Mac to an SSH server and transfers files in both directions. Its brand idea is "one connection, two ends."
+Primary request: a single thick perfectly VERTICAL straight piece of natural rope running from top to bottom, exactly centered. The rope must be upright like the character |, absolutely no diagonal tilt. Two clean flat cut ends, one at the top and one at the bottom, imply the two ends of a connection. No knot, no loop, no bend, no coils, no crossing. Just one strong straight vertical rope.
+Style/medium: premium macOS app icon artwork, softly sculptural with crisp restrained three-strand twisted rope detail, readable as a simple bold mark at small size. Smooth elegant soft light from upper left and a very subtle contact shadow, no photorealistic wispy mess. The natural rope is rich warm golden tan with deep warm-brown grooves and soft cream highlights, matching the app's copper-brown accent.
+Composition: square artwork, one vertical rope centered precisely at horizontal center; rope length 78 percent of the artwork height, rope thickness 16 percent of artwork width, balanced top and bottom breathing room. All twist contours stay along this straight vertical column.
+Background/export: solid clean luminous warm ivory background filling the ENTIRE square edge to edge. Opaque full-bleed square master artwork. No rounded-square container, no margins outside a tile, no border, no transparency, no scene, no extra objects. The macOS rounded corners and transparent padding will be handled during icon format export.
+Constraints: NO letters, NO text, NO UI, NO arrows, NO computer/server symbols, NO labels, NO badges, NO hardware, NO extra decoration. No knots. No diagonal orientation. One vertical straight rope, one quiet warm ivory backdrop.
+
+Export: 1024px RGBA PNG, with a centered 824px rounded tile and transparent padding following Usage Overlay's icon format. The unmodified generated artwork is preserved in AppIcon-source.png.

@@ -15,7 +15,7 @@ Requires macOS 14 or later. This source build runs on the Mac's native architect
 open build/Rope.app
 ```
 
-Keep the app in a stable location, such as `/Applications`, for Finder integration. The app requires no Python, Homebrew, or third-party Swift packages. Building requires Xcode or its Swift 6 command-line tools.
+Keep the app in a stable location, such as `/Applications`, for Finder integration. `./scripts/bundle.sh --install` builds the app and replaces the installed copy, or installs it in `/Applications`. The app requires no Python, Homebrew, or third-party Swift packages. Building requires Xcode or its Swift 6 command-line tools.
 
 1. Click **Add Server**.
 2. Choose **SSH Config** to select a named `Host` from `~/.ssh/config`, including its `Include` files. Or choose **SSH Command** and enter a connection such as `ssh -p 2222 -i ~/.ssh/id_ed25519 user@host`.

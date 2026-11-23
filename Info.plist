@@ -21,6 +21,11 @@
         <key>LSHandlerRank</key><string>Alternate</string>
         <key>LSItemContentTypes</key><array><string>public.item</string></array>
     </dict></array>
+    <key>UTExportedTypeDeclarations</key><array><dict>
+        <key>UTTypeIdentifier</key><string>com.ginjae.rope.item</string>
+        <key>UTTypeDescription</key><string>Rope item</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict></array>
     <key>NSServices</key><array><dict>
         <key>NSMenuItem</key><dict><key>default</key><string>Send with Rope</string></dict>
         <key>NSMessage</key><string>quickSend</string>

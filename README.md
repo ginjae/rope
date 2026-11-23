@@ -20,10 +20,37 @@ Keep the app in a stable location, such as `/Applications`, for Finder integrati
 1. Click **Add Server**.
 2. Choose **SSH Config** to select a named `Host` from `~/.ssh/config`, including its `Include` files. Or choose **SSH Command** and enter a connection such as `ssh -p 2222 -i ~/.ssh/id_ed25519 user@host`.
 3. Give the server a display name and add it. Rope connects and opens its home directory (`~`).
-4. Select local items and click **Upload**, or drop files from Finder onto the remote pane. Uploads go to the folder you are browsing.
-5. Select remote items and use **Download → Download to Local Folder**, or **Download to…** to choose another destination.
+4. Drag files between the two panes: **This Mac** on the left, the server on the right. Or select items and click **Upload** or **Download**.
 
-Double-click folders to open them. Use the path field to jump to a folder, the home and parent buttons to navigate, **⌘R** to refresh, and **⇧⌘.** to show hidden files. Filter fields search the displayed folder. Right-click a saved server to edit or remove it.
+Double-click a folder, or press **Return**, to open it. Click a folder in the path bar to go back to it; double-click the path bar, or press **⇧⌘G**, to type a path. Filter fields search the displayed folder. Right-click a saved server to connect, edit, or remove it.
+
+## Drag and drop
+
+| Drag | Drop on | Result |
+| --- | --- | --- |
+| Items on this Mac or in Finder | The server pane | Upload to the open folder |
+| Items on the server | The Mac pane | Download to the open folder |
+| Items in either pane | A folder in the same pane | Move into that folder |
+| Items in either pane | A folder in the path bar | Transfer or move into that folder |
+
+Dropping on a folder row targets that folder; dropping anywhere else in the list targets the open folder. Moves never replace an existing item: a name that is already taken stops the move, and a folder cannot move into itself. Moving between Mac folders on different volumes copies, as Finder does. Mac items can also be dragged out to Finder or other apps. Server items cannot be dropped in Finder; drop them in the Mac pane to download them.
+
+## Managing files
+
+Right-click items or empty space for the actions below, or use the File and Go menus. Shortcuts act on the list that has keyboard focus.
+
+| Action | Shortcut | On this Mac | On the server |
+| --- | --- | --- | --- |
+| New Folder | ⇧⌘N | ✓ | ✓ |
+| Rename… | — | ✓ | ✓ |
+| Move To… (type a path such as `~/archive`) | — | | ✓ |
+| Move to Trash / Delete… | ⌘⌫ | Trash, restorable from Finder | Permanent, after confirmation |
+| Open / Enclosing Folder / Home | ⌘↓ / ⌘↑ / ⇧⌘H | ✓ | ✓ |
+| Upload Selected / Upload Files… | ⌘U / ⇧⌘U | | |
+| Download Selected / Download To… | ⌘D / ⇧⌘D | | |
+| Refresh / Show Hidden Files | ⌘R / ⇧⌘. | ✓ | ✓ |
+
+Server deletes include everything inside folders. Symbolic links are removed, never followed, so files they point to are kept. Removals and multi-item moves are pipelined over the browsing session's SFTP channel, so a large folder does not pay one network round trip per file. The Mac folder refreshes on its own when Finder or a download changes it. If the connection drops, **Try Again** reopens the folder you were in.
 
 ## Finder Quick Send
 
@@ -70,7 +97,7 @@ ROPE_RUN_SSH_TESTS=1 ./scripts/test.sh
 ./scripts/bundle.sh
 ```
 
-The tests cover SSH parsing and config includes, preferences migration, empty initial state, SFTP browsing, scp argument mapping, concurrency limits, cancellation of all active workers, and literal filename handling. The opt-in SSH tests start a disposable SFTP-only server on `127.0.0.1`, generate temporary keys, and verify uploads, downloads, folder merging, symbolic links, replacement, cancellation cleanup, and restarting a cancelled copy. Remote shell commands are disabled in that fixture. Tests do not connect to your saved servers. They need permission to run local processes; the opt-in tests also need localhost listening permission.
+The tests cover SSH parsing and config includes, preferences migration, empty initial state, SFTP browsing, file operations on both sides (create, rename, move, recursive delete without following links, pipelined batches), drag routing and pasteboard contents, folder sorting and filtering, scp argument mapping, concurrency limits, cancellation of all active workers, and literal filename handling. Browser tests run the real protocol against `/usr/libexec/sftp-server` in a temporary folder, without SSH or network access. The opt-in SSH tests start a disposable SFTP-only server on `127.0.0.1`, generate temporary keys, and verify uploads, downloads, folder merging, symbolic links, replacement, cancellation cleanup, and restarting a cancelled copy. Remote shell commands are disabled in that fixture. Tests do not connect to your saved servers. They need permission to run local processes; the opt-in tests also need localhost listening permission.
 
 For manual UI checks, `python3 scripts/ui-fixture.py` creates a disposable local SSH server and prints its connection arguments. Add that connection in Rope and use only its sample files. The fixture includes nested and hidden destination folders for checking Quick Send navigation. Remove the test profile when finished, then enter `stop` in the fixture terminal. `ROPE_STATE_DIRECTORY=/path/to/temporary/state` can be used to isolate app preferences during development.
 

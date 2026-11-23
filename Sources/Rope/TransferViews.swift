@@ -2,7 +2,7 @@ import SwiftUI
 
 
 struct CollisionView: View {
-    @ObservedObject var store: AppStore
+    let store: AppStore
     let confirmation: TransferConfirmation
     @Environment(\.dismiss) private var dismiss
     @ViewState private var policy = CollisionPolicy.skip
@@ -33,7 +33,7 @@ struct CollisionView: View {
 }
 
 struct TransferShelf: View {
-    @ObservedObject var store: AppStore
+    let store: AppStore
     @ViewState private var detailItem: TransferItem?
 
     var body: some View {
@@ -42,30 +42,35 @@ struct TransferShelf: View {
             HStack(spacing: 9) {
                 Button { store.transfersExpanded.toggle() } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: store.transfersExpanded ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(store.transfersExpanded ? 90 : 0))
                         Text("Transfers").font(.system(size: 12, weight: .semibold))
                         if store.activeTransferCount > 0 {
-                            Text("\(store.activeTransferCount)").font(.system(size: 10, weight: .medium)).padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            Text("\(store.activeTransferCount)").font(.system(size: 10, weight: .medium).monospacedDigit())
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
                         }
-                    }
+                    }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 Spacer()
-                if !store.transfers.isEmpty {
+                if store.transfers.contains(where: { !$0.state.isActive }) {
                     Button("Clear Finished") { store.clearFinishedTransfers() }.buttonStyle(.borderless).font(.caption)
-                } else { Text("Ready for the next trip").font(.caption).foregroundStyle(.tertiary) }
-            }.padding(.horizontal, 18).padding(.vertical, 11)
+                } else if store.transfers.isEmpty {
+                    Text("Drag items between the panes to transfer them").font(.caption).foregroundStyle(.tertiary)
+                }
+            }.padding(.horizontal, 18).frame(height: 36)
             if store.transfersExpanded, !store.transfers.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(store.transfers.reversed()) { item in
-                            transferRow(item)
-                            if item.id != store.transfers.first?.id { Divider().padding(.leading, 51) }
+                            TransferRow(item: item, store: store) { detailItem = item }
+                            if item.id != store.transfers.first?.id { Divider().padding(.leading, 52) }
                         }
                     }
-                }.frame(height: min(210, CGFloat(store.transfers.count * 78)))
+                }.frame(height: min(196, CGFloat(store.transfers.count) * 58))
             }
         }
+        .animation(.snappy(duration: 0.2), value: store.transfersExpanded)
         .sheet(item: $detailItem) { item in
             VStack(alignment: .leading, spacing: 16) {
                 Text("Transfer Details").font(.title2.weight(.semibold))
@@ -79,39 +84,48 @@ struct TransferShelf: View {
             }.padding(24).frame(width: 650)
         }
     }
+}
 
-    private func transferRow(_ item: TransferItem) -> some View {
+private struct TransferRow: View {
+    let item: TransferItem
+    let store: AppStore
+    let showDetails: () -> Void
+
+    var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol(item)).font(.system(size: 20, weight: .light))
-                .foregroundStyle(color(item)).frame(width: 24)
-            VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(color).frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(item.request.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Text("· \(item.request.server.name) · \(item.state.rawValue)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
+                    Text(item.request.title).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    Text(item.request.direction == .upload ? "→ \(item.request.server.name)" : "← \(item.request.server.name)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(item.state.rawValue).font(.caption).foregroundStyle(item.state == .failed ? .orange : .secondary)
                 }
-                Text(item.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 if item.state == .running {
-                    HStack(spacing: 8) {
-                        if let progress = item.fileProgress { ProgressView(value: progress).progressViewStyle(.linear) }
-                        else { ProgressView().progressViewStyle(.linear) }
-                        Text("Files").font(.system(size: 9)).foregroundStyle(.tertiary)
-                    }
+                    if let progress = item.fileProgress { ProgressView(value: progress).progressViewStyle(.linear).controlSize(.small) }
+                    else { ProgressView().progressViewStyle(.linear).controlSize(.small) }
                 }
+                Text(item.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
-            if item.state == .queued || item.state == .running {
-                Button { store.cancelTransfer(item.id) } label: { Image(systemName: "xmark.circle") }
-                    .buttonStyle(.borderless).help("Cancel Transfer").accessibilityLabel("Cancel Transfer")
-            } else if item.state == .failed || item.state == .cancelled {
-                Button { store.retryTransfer(item.id) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Retry Transfer").accessibilityLabel("Retry Transfer")
-            }
-            Button { detailItem = item } label: { Image(systemName: "info.circle") }
-                .buttonStyle(.borderless).help("Transfer Details").accessibilityLabel("Transfer Details")
-        }.padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 72)
+            Group {
+                if item.state.isActive {
+                    Button { store.cancelTransfer(item.id) } label: { Image(systemName: "xmark.circle.fill") }
+                        .help("Cancel Transfer").accessibilityLabel("Cancel Transfer")
+                } else if item.state == .failed || item.state == .cancelled {
+                    Button { store.retryTransfer(item.id) } label: { Image(systemName: "arrow.clockwise.circle") }
+                        .help("Retry Transfer").accessibilityLabel("Retry Transfer")
+                }
+                Button(action: showDetails) { Image(systemName: "info.circle") }
+                    .help("Transfer Details").accessibilityLabel("Transfer Details")
+            }.buttonStyle(.borderless).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 9).frame(minHeight: 58)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2, perform: showDetails)
     }
 
-    private func symbol(_ item: TransferItem) -> String {
+    private var symbol: String {
         switch item.state {
         case .completed: return "checkmark.circle"
         case .failed: return "exclamationmark.circle"
@@ -119,7 +133,8 @@ struct TransferShelf: View {
         default: return item.request.direction == .upload ? "arrow.up.circle" : "arrow.down.circle"
         }
     }
-    private func color(_ item: TransferItem) -> Color {
+
+    private var color: Color {
         switch item.state {
         case .completed: return .green
         case .failed: return .orange

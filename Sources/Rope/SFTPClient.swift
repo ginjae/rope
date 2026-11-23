@@ -4,7 +4,19 @@ import Darwin
 struct SFTPStatus: LocalizedError {
     let code: UInt32
     let message: String
-    var errorDescription: String? { "SFTP: \(message) (\(code))" }
+    var errorDescription: String? {
+        switch code {
+        case 2: return "No such file or folder."
+        case 3: return "Permission denied."
+        default: return "SFTP: \(message) (\(code))"
+        }
+    }
+}
+
+/// The SSH process ended or stopped answering. The session must be reopened.
+struct SFTPConnectionLost: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 struct WireReader {
@@ -162,6 +174,11 @@ final class SFTPClient: @unchecked Sendable {
         }
     }
 
+    /// Deletes files, links, and folders with everything inside them. Links are removed, never followed.
+    func remove(_ entries: [FileEntry]) async throws {
+        try await perform { try self.connected().remove(entries) }
+    }
+
     /// Standard v3 rename refuses an existing target; OpenSSH's extension replaces it atomically.
     func rename(_ source: String, to target: String, replacing: Bool) async throws {
         try await perform {
@@ -169,6 +186,18 @@ final class SFTPClient: @unchecked Sendable {
             var response = try transport.request(replacing ? 200 : 18,
                 (replacing ? Wire.string("posix-rename@openssh.com") : Data()) + Wire.string(source) + Wire.string(target))
             try transport.requireStatus(&response)
+        }
+    }
+
+    /// Renames several items in one pipelined batch without replacing anything. Every move is attempted;
+    /// the first failure is reported afterwards.
+    func move(_ moves: [(from: String, to: String)]) async throws {
+        try await perform {
+            let transport = try self.connected()
+            let failures = try transport.statuses(moves.map { (18, Wire.string($0.from) + Wire.string($0.to)) })
+            if let (index, error) = failures.first {
+                throw RopeError("Couldn't move “\(RemotePath.name(moves[index].from))”: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -245,14 +274,54 @@ private final class SFTPTransport {
         guard try packet.byte() == 2, try packet.uint32() == 3 else { throw RopeError("This server does not support SFTP version 3.") }
     }
 
-    func request(_ type: UInt8, _ data: Data) throws -> WireReader {
-        sequence &+= 1
-        try send(Data([type]) + Wire.uint32(sequence) + data)
-        var packet = WireReader(data: try receive())
-        let responseType = try packet.byte(), responseID = try packet.uint32()
-        guard responseID == sequence else { throw RopeError("The SFTP response did not match its request.") }
-        // Retain the response type as the first byte, without its request ID.
-        return WireReader(data: Data([responseType]) + (try packet.bytes(packet.data.count - packet.offset)))
+    func request(_ type: UInt8, _ data: Data) throws -> WireReader { try requests([(type, data)])[0] }
+
+    /// Sends requests without waiting for each answer, keeping at most 64 in flight, and returns the
+    /// responses in request order. Each response keeps its type as the first byte, without its request ID.
+    func requests(_ payloads: [(UInt8, Data)]) throws -> [WireReader] {
+        var responses = [WireReader?](repeating: nil, count: payloads.count), pending: [UInt32: Int] = [:]
+        var sent = 0
+        while sent < payloads.count || !pending.isEmpty {
+            while sent < payloads.count, pending.count < 64 {
+                sequence &+= 1
+                pending[sequence] = sent
+                try send(Data([payloads[sent].0]) + Wire.uint32(sequence) + payloads[sent].1)
+                sent += 1
+            }
+            var packet = WireReader(data: try receive())
+            let type = try packet.byte(), id = try packet.uint32()
+            guard let index = pending.removeValue(forKey: id) else { throw RopeError("The SFTP response did not match its request.") }
+            responses[index] = WireReader(data: Data([type]) + (try packet.bytes(packet.data.count - packet.offset)))
+        }
+        return responses.map { $0! }
+    }
+
+    /// Pipelined requests that answer with a status. Returns the failures with their request index.
+    func statuses(_ payloads: [(UInt8, Data)], ignoringMissing: Bool = false) throws -> [(Int, Error)] {
+        try requests(payloads).enumerated().compactMap { index, response in
+            var response = response
+            do { try requireStatus(&response); return nil }
+            catch let status as SFTPStatus where ignoringMissing && status.code == 2 { return nil }
+            catch { return (index, error) }
+        }
+    }
+
+    /// Depth-first removal. Each folder's files are unlinked in one batch before the folder itself.
+    func remove(_ entries: [FileEntry]) throws {
+        let files = entries.filter { !$0.isDirectory }
+        if let (index, error) = try statuses(files.map { (13, Wire.string($0.path)) }, ignoringMissing: true).first {
+            throw RopeError("Couldn't delete “\(files[index].name)”: \(error.localizedDescription)")
+        }
+        for folder in entries where folder.isDirectory {
+            // Name the folder in protocol errors; a lost connection stays typed so the browser can reconnect.
+            let contents: [FileEntry]
+            do { contents = try list(folder.path) }
+            catch let error where !(error is SFTPConnectionLost) { throw RopeError("Couldn't delete “\(folder.name)”: \(error.localizedDescription)") }
+            try remove(contents)
+            var response = try request(15, Wire.string(folder.path))
+            do { try requireStatus(&response) }
+            catch { throw RopeError("Couldn't delete “\(folder.name)”: \(error.localizedDescription)") }
+        }
     }
 
     func requireStatus(_ packet: inout WireReader) throws {
@@ -348,7 +417,7 @@ private final class SFTPTransport {
     private func wait(_ fd: Int32, event: Int16, deadline: Date) throws {
         while true {
             try cancellation.check()
-            guard Date() < deadline else { throw RopeError("The server did not respond. Try connecting again.") }
+            guard Date() < deadline else { throw SFTPConnectionLost(message: "The server did not respond. Try connecting again.") }
             var descriptors = [pollfd(fd: fd, events: event, revents: 0),
                                pollfd(fd: errors.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)]
             let ready = poll(&descriptors, 2, 100)
@@ -369,9 +438,9 @@ private final class SFTPTransport {
         }
     }
 
-    private func connectionError() -> RopeError {
+    private func connectionError() -> SFTPConnectionLost {
         drainErrors()
         let detail = String(decoding: errorTail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return RopeError(detail.isEmpty ? "The SSH connection closed. Check the server and your SSH authentication." : detail)
+        return SFTPConnectionLost(message: detail.isEmpty ? "The SSH connection closed. Check the server and your SSH authentication." : detail)
     }
 }

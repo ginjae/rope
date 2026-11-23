@@ -3,7 +3,7 @@ import CoreServices
 import SwiftUI
 
 struct ServerEditor: View {
-    @ObservedObject var store: AppStore
+    let store: AppStore
     let existing: ServerProfile?
     @Environment(\.dismiss) private var dismiss
     @ViewState private var source: ServerProfile.Source
@@ -113,7 +113,7 @@ struct ServerEditor: View {
 }
 
 struct RopeSettingsView: View {
-    @ObservedObject var store: AppStore
+    let store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ViewState private var parallelTransfers: Int
     @ViewState private var validation: String?

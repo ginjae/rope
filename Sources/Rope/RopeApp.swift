@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RopeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var store = AppStore.shared
+    private let store = AppStore.shared
 
     var body: some Scene {
         Window("Rope", id: "browser") {
@@ -11,21 +11,65 @@ struct RopeApp: App {
                 .tint(Color(red: 0.69, green: 0.35, blue: 0.22))
                 .environment(\.locale, Locale(identifier: "en_US"))
         }
-        .defaultSize(width: 1220, height: 780)
+        .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("Add Server…") { store.showAddServer = true }.keyboardShortcut("n")
-            }
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { store.showSettings = true }.keyboardShortcut(",")
-            }
-            CommandMenu("Transfer") {
-                Button("Upload Files…") { store.chooseUploadFiles() }.keyboardShortcut("u")
-                    .disabled(!store.isConnected || store.preparing)
-                Button("Download Selected…") { store.downloadSelected() }.keyboardShortcut("d")
-                    .disabled(!store.isConnected || store.remoteSelection.isEmpty || store.preparing)
-            }
+        .commands { RopeCommands(store: store) }
+    }
+}
+
+/// File, View, Go, and Transfer commands. File and Go commands act on the pane whose list has focus.
+struct RopeCommands: Commands {
+    let store: AppStore
+    private var pane: PaneSide? { store.focusedPane }
+
+    private var selection: [FileEntry] { pane.map { store.browser($0).listing.selected } ?? [] }
+    private var ready: Bool { pane.map { store.browser($0).isReady } ?? false }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Add Server…") { store.showAddServer = true }.keyboardShortcut("n")
+            Button("New Folder") { if let pane { store.newFolder(on: pane) } }
+                .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!ready)
+        }
+        CommandGroup(after: .newItem) {
+            Divider()
+            Button("Open") { if let pane { store.open(selection, on: pane) } }
+                .keyboardShortcut(.downArrow).disabled(selection.isEmpty)
+            Button("Rename…") { if let pane, let entry = selection.first { store.rename(entry, on: pane) } }
+                .disabled(selection.count != 1)
+            Button("Move To…") { store.move(selection) }
+                .disabled(pane != .remote || selection.isEmpty)
+            Divider()
+            Button(pane == .remote ? "Delete…" : "Move to Trash") { if let pane { store.delete(selection, on: pane) } }
+                .keyboardShortcut(.delete).disabled(selection.isEmpty)
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { store.showSettings = true }.keyboardShortcut(",")
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Refresh") { store.refresh() }.keyboardShortcut("r")
+            Button(store.showHiddenFiles ? "Hide Hidden Files" : "Show Hidden Files") { store.showHiddenFiles.toggle() }
+                .keyboardShortcut(".", modifiers: [.command, .shift])
+            Divider()
+        }
+        CommandMenu("Go") {
+            Button("Enclosing Folder") { if let pane { store.goUp(on: pane) } }
+                .keyboardShortcut(.upArrow).disabled(!ready)
+            Button("Home") { if let pane { store.goHome(on: pane) } }
+                .keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!ready)
+            Button("Go to Folder…") { store.editingPath = pane ?? .local }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+        }
+        CommandMenu("Transfer") {
+            Button("Upload Selected") { store.uploadSelection() }.keyboardShortcut("u")
+                .disabled(!store.isConnected || store.local.listing.selection.isEmpty || store.preparing)
+            Button("Upload Files…") { store.chooseUploadFiles() }.keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!store.isConnected || store.preparing)
+            Divider()
+            Button("Download Selected") { store.downloadSelection() }.keyboardShortcut("d")
+                .disabled(!store.isConnected || store.remote.listing.selection.isEmpty || store.preparing)
+            Button("Download To…") { store.downloadSelection(choosingFolder: true) }.keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(!store.isConnected || store.remote.listing.selection.isEmpty || store.preparing)
         }
     }
 }
@@ -62,8 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Keep Rope Open")
         alert.addButton(withTitle: "Quit and Cancel")
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-        for item in store.transfers where item.state == .queued || item.state == .running { store.cancelTransfer(item.id) }
-        store.disconnect(); store.cancelPreparation()
+        for item in store.transfers where item.state.isActive { store.cancelTransfer(item.id) }
+        store.remote.disconnect(); store.cancelPreparation()
         Task {
             for _ in 0..<80 {
                 if store.activeTransferCount == 0 { break }
@@ -75,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        AppStore.shared.disconnect(); AppStore.shared.cancelPreparation()
+        AppStore.shared.remote.disconnect(); AppStore.shared.cancelPreparation()
     }
 }
 

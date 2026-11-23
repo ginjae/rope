@@ -90,6 +90,26 @@ enum LocalFiles {
                          size: UInt64(max(0, info.st_size)), modified: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)))
     }
 
+    static func device(_ path: String) -> dev_t? {
+        var info = stat()
+        return lstat(path, &info) == 0 ? info.st_dev : nil
+    }
+
+    static func exists(_ target: String) -> RopeError {
+        RopeError("An item named “\(RemotePath.name(target))” already exists in “\(RemotePath.name(RemotePath.parent(target)))”.")
+    }
+
+    /// Renames without replacing anything. A case-only rename on a case-insensitive volume finds the same
+    /// file at the target, so it is allowed.
+    static func rename(_ source: String, to target: String) throws {
+        var from = stat(), to = stat()
+        let sameFile = lstat(source, &from) == 0 && lstat(target, &to) == 0 && from.st_dev == to.st_dev && from.st_ino == to.st_ino
+        guard (sameFile ? Darwin.rename(source, target) : renamex_np(source, target, UInt32(RENAME_EXCL))) == 0 else {
+            if errno == EEXIST { throw exists(target) }
+            throw RopeError("Couldn't move “\(RemotePath.name(source))”: \(String(cString: strerror(errno)))")
+        }
+    }
+
     static func commit(_ source: String, to target: String, policy: CollisionPolicy) throws -> Bool {
         let result = policy == .skip ? renamex_np(source, target, UInt32(RENAME_EXCL)) : Darwin.rename(source, target)
         if result == 0 { return true }

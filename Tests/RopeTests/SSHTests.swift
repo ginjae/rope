@@ -51,7 +51,7 @@ final class SSHTests: XCTestCase {
         let restored = AppStore(preferencesURL: url)
         XCTAssertEqual(restored.preferences.servers, [server])
         XCTAssertNil(restored.selectedServerID)
-        XCTAssertEqual(restored.connectionState, .disconnected)
+        XCTAssertEqual(restored.remote.status, .idle)
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         XCTAssertEqual(permissions, 0o600)
     }

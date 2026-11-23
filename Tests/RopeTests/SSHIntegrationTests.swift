@@ -192,7 +192,7 @@ private final class SSHFixture {
             _ = try? CommandRunner.run("/usr/bin/ssh", connection.arguments(socketDirectory: sockets) + ["-O", "exit", connection.destination], timeout: 5)
         }
         CommandRunner.terminate(daemon)
-        daemon.waitUntilExit()
+        // waitUntilExit can wait forever on the main thread inside an async test; terminate already waited.
         try? FileManager.default.removeItem(at: root)
     }
 

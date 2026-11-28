@@ -2,6 +2,8 @@
 
 # Rope
 
+<img src="docs/screenshot.png" alt="Rope showing local and remote files side by side after uploading two sample files to a test server">
+
 ## Overview
 
 Rope is a native macOS app for moving files between your Mac and an SSH server. It shows the two file lists side by side and uses the OpenSSH tools that come with macOS.

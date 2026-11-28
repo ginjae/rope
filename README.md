@@ -2,104 +2,86 @@
 
 # Rope
 
-A small, native macOS app for moving files between your Mac and your SSH servers. The name comes from Alfred Hitchcock's *Rope*: one connection, two ends.
+## Overview
 
-Rope starts with **no servers**. Add the connections you want, browse your local and remote files side by side, and upload or download without rebuilding SSH commands each time. The interface is in English.
+Rope is a native macOS app for moving files between your Mac and an SSH server. It shows the two file lists side by side and uses the OpenSSH tools that come with macOS.
 
-## Getting started
+- **This Mac** shows your local files. Drag items in from Finder or browse to a folder.
+- **Server** shows remote files over SFTP. Add a host from your SSH config or enter an SSH command.
+- **Send with Rope** lets you pick a destination server and folder directly from Finder.
 
-Rope runs on macOS 14 or later. Download the macOS ZIP from the [latest release](https://github.com/ginjae/rope/releases/latest), unzip it, and move `Rope.app` to Applications for Finder integration. The ZIP supports Apple Silicon and Intel Macs.
+The name comes from Alfred Hitchcock’s *Rope* (1948).
 
-The app is ad-hoc signed and has no Apple notarization. If macOS blocks the first launch, see [Apple's guidance on opening apps](https://support.apple.com/en-us/102445).
+## Quick start
 
-1. Click **Add Server**.
-2. Choose **SSH Config** to select a named `Host` from `~/.ssh/config`, including its `Include` files. Or choose **SSH Command** and enter a connection such as `ssh -p 2222 -i ~/.ssh/id_ed25519 user@host`.
-3. Give the server a display name and add it. Rope connects and opens its home directory (`~`).
-4. Drag files between the two panes: **This Mac** on the left, the server on the right. Or select items and click **Upload** or **Download**.
+1. Download the macOS ZIP from the [latest release](https://github.com/ginjae/rope/releases/latest), unzip it, and move **Rope.app** to Applications.
+2. Open the app. The release uses an ad-hoc signature. If macOS blocks the first launch, follow [Apple’s instructions](https://support.apple.com/en-us/102445).
+3. Click **Add Server**. Choose **SSH Config** to select a named host from `~/.ssh/config`, or choose **SSH Command** and enter a connection like `ssh -p 2222 -i ~/.ssh/id_ed25519 user@host`.
+4. Give the server a name and connect. Drag files between the panes or use **Upload** and **Download**.
 
-Double-click a folder, or press **Return**, to open it. Click a folder in the path bar to go back to it; double-click the path bar, or press **⇧⌘G**, to type a path. Filter fields search the displayed folder. Right-click a saved server to connect, edit, or remove it.
+Requires macOS 14 or later on Apple Silicon or Intel. The server needs SSH with an SFTP subsystem.
 
-## Drag and drop
+## How it works
+
+### Browsing and moving files
+
+Double-click a folder or press **Return** to open it. Click a folder in the path bar to go back to it. Double-click the path bar or press **⇧⌘G** to type a path. Each pane’s filter searches the open folder.
 
 | Drag | Drop on | Result |
 | --- | --- | --- |
-| Items on this Mac or in Finder | The server pane | Upload to the open folder |
-| Items on the server | The Mac pane | Download to the open folder |
+| Items on this Mac or in Finder | The server pane | Upload |
+| Items on the server | The Mac pane | Download |
 | Items in either pane | A folder in the same pane | Move into that folder |
 | Items in either pane | A folder in the path bar | Transfer or move into that folder |
 
-Dropping on a folder row targets that folder; dropping anywhere else in the list targets the open folder. Moves never replace an existing item: a name that is already taken stops the move, and a folder cannot move into itself. Moving between Mac folders on different volumes copies, as Finder does. Mac items can also be dragged out to Finder or other apps. Server items cannot be dropped in Finder; drop them in the Mac pane to download them.
+A folder row or a path-bar folder sets the destination. Dropping into the list itself uses the open folder. Mac files can also be dragged out to Finder. To download server files, drop them in the Mac pane.
 
-## Managing files
+Right-click to create a folder, rename an item, or delete it. The Mac pane moves items to the Trash. On the server, deletion is permanent and asks for confirmation, and deleting a symbolic link leaves its target in place. Moving within a pane preserves existing items if names collide.
 
-Right-click items or empty space for the actions below, or use the File and Go menus. Shortcuts act on the list that has keyboard focus.
+| Shortcut | Action |
+| --- | --- |
+| ⌘↓ / ⌘↑ / ⇧⌘H | Open / enclosing folder / home |
+| ⇧⌘N | New folder |
+| ⌘U / ⇧⌘U | Upload selected / choose files to upload |
+| ⌘D / ⇧⌘D | Download selected / choose where to download |
+| ⌘R / ⇧⌘. | Refresh / toggle hidden files |
 
-| Action | Shortcut | On this Mac | On the server |
-| --- | --- | --- | --- |
-| New Folder | ⇧⌘N | ✓ | ✓ |
-| Rename… | — | ✓ | ✓ |
-| Move To… (type a path such as `~/archive`) | — | | ✓ |
-| Move to Trash / Delete… | ⌘⌫ | Trash, restorable from Finder | Permanent, after confirmation |
-| Open / Enclosing Folder / Home | ⌘↓ / ⌘↑ / ⇧⌘H | ✓ | ✓ |
-| Upload Selected / Upload Files… | ⌘U / ⇧⌘U | | |
-| Download Selected / Download To… | ⌘D / ⇧⌘D | | |
-| Refresh / Show Hidden Files | ⌘R / ⇧⌘. | ✓ | ✓ |
+### Finder Quick Send
 
-Server deletes include everything inside folders. Symbolic links are removed, never followed, so files they point to are kept. Removals and multi-item moves are pipelined over the browsing session's SFTP channel, so a large folder does not pay one network round trip per file. The Mac folder refreshes on its own when Finder or a download changes it. If the connection drops, **Try Again** reopens the folder you were in.
+Select files in Finder and choose **Services → Send with Rope** from the context menu. Pick a saved server, browse from its home directory or enter a path, and click **Send Here**. Quick Send uses an existing folder and keeps your choice when you retry.
 
-## Finder Quick Send
+### Connections and privacy
 
-Select files or folders in Finder, then choose **right-click → Services → Send with Rope**. Pick one of your saved servers to browse from its **home directory (`~`)**. Open a folder to choose it, or enter a path, then click **Send Here**. The home and parent buttons help you navigate, and hidden folders can be shown. Typed paths are validated before sending. Choosing a different server starts again at that server's home.
+Rope reads named hosts and their **Include** files through your SSH configuration. The app stores server profiles in `~/Library/Application Support/Rope/servers.json`. A profile linked to your SSH config stores the alias, so changes to host, user, port, key, or jump host take effect the next time you connect.
 
-Quick Send uses the chosen existing folder. It does not create a default destination directory or move the main app's browser. Retrying keeps the chosen destination.
+The system SSH client handles keys, agent access, and host verification. Rope passes password and passphrase prompts to the SSH process without storing the answers. The app has no telemetry or update service. Its network activity comes from the SSH connections you start, including behavior configured in OpenSSH.
 
-The service is provided by the app itself; no Automator workflow or Finder Sync extension is installed. If the item is missing, open **Rope → Settings → Refresh Finder Service**, then check **System Settings → Keyboard → Keyboard Shortcuts → Services**. Opening files with Rope also opens Quick Send. Adding a first server does not upload any files by itself.
+### Transfers
 
-## Connections
+Rope copies files via `scp` over SFTP. It reuses the SSH connection and copies up to three files in parallel by default. Change the limit under **Settings → Parallel Transfers**. Progress shows completed files and active workers.
 
-Rope saves its own server list in `~/Library/Application Support/Rope/servers.json`. It reads your SSH config on demand and leaves it unchanged. A config-based server stores the alias, so subsequent changes to its host, user, key, port, or jump host take effect through OpenSSH.
+Each file is staged beside its destination before being renamed into place. If a transfer fails or is cancelled, retry can skip files that finished and starts unfinished files from the beginning. If files already exist, choose **Skip Existing** or **Replace & Merge**. Both choices keep other files in matching destination folders. Rope preserves symbolic links and copies regular-file timestamps and modes. Remote atomic replacement requires the server’s `posix-rename` SFTP extension.
 
-Custom connections accept `ssh` optionally, then `-p`, `-i`, `-J`, `-l`, `-F`, `-o`, `-c`, `-4`, `-6`, `-A`, `-a`, `-C`, or verbose flags, followed by the destination. Quote paths containing spaces. Shell programs, remote commands, and port-forwarding commands are not accepted. Rope manages session and multiplexing options itself. Edit `~/.ssh/config` directly for additional OpenSSH configuration.
+## Troubleshooting
 
-The system `/usr/bin/ssh` handles keys, your SSH agent, Keychain options in SSH config, and host-key verification. Passwords and key passphrases can be entered in a native SSH prompt and are passed directly to OpenSSH, without saving them in Rope. Unknown hosts use OpenSSH's normal confirmation; changed host keys are not silently accepted.
+- **Send with Rope is missing in Finder.** Put Rope in Applications, open **Rope → Settings → Refresh Finder Service**, then check **System Settings → Keyboard → Keyboard Shortcuts → Services**.
+- **The connection dropped.** Click **Try Again** to reconnect and reopen the folder you were in.
+- **A folder is missing from the list.** Clear the filter or toggle hidden files with **⇧⌘.**.
 
-The remote server only needs SSH with an SFTP subsystem. Remote directory browsing and metadata operations use SFTP v3, without requiring Python, parsing `ls`, or running remote shell commands on filenames. Remote filenames must be UTF-8.
+## Build from source
 
-## Transfers and performance
+Requires Swift 6 or later, available with Xcode or its Command Line Tools.
 
-Rope uses the Mac's **`/usr/bin/scp` over SFTP**, with **3 simultaneous files by default**. Set **Settings → Parallel Transfers → Simultaneous files** to a limit from 1 to 8. The server does not need a separate copy program installed.
-
-- Folder selections are enumerated without following symbolic links, and their individual files enter the same bounded parallel queue. Small files inside a single folder can therefore transfer concurrently. Files with spaces, quotes, wildcards, backslashes, or newlines keep their literal names.
-- SSH channels reuse a connection for up to 60 seconds. This reduces authentication and connection setup between browsing and transfers. Private control sockets live in `/tmp/rope-<uid>`.
-- Each copied file is sent in full. Multiple files use concurrent scp processes; a single large file uses scp's existing SFTP request pipeline and is not split into parallel chunks. Throughput depends on the network, CPU, and storage.
-- Compression is off by default to avoid extra CPU work on fast networks or already-compressed files. Enable it per server for slower links.
-- Progress reports **completed files and active workers**. A file remains in progress until scp finishes; the app does not estimate a byte percentage from terminal output. Transfer jobs run one at a time, with parallel files inside each job.
-- Each file is copied into a private `.rope-transfer-<UUID>` staging directory beside its destination. A completed file is renamed into place, so failed or cancelled transfers do not truncate an existing destination file. Temporary files are cleaned up on completion or cancellation when the server is reachable. Connection loss may leave hidden staging directories behind.
-- **Retry restarts unfinished files from the beginning.** There is no partial-file resume or delta update. Files that completed before cancellation are kept and can be skipped on retry.
-- Symbolic links are preserved with SFTP metadata operations rather than passed to recursive scp, which would follow them. Regular-file timestamps and modes are copied with scp's `-p`; directory timestamps, special devices, owners, ACLs, extended attributes, and hard-link relationships are not replicated.
-
-If matching top-level items exist, Rope asks you to **Skip Existing** or **Replace & Merge**. Skipping keeps existing files while adding new files inside matching folders. Replacing copies matching files in full and merges directories, keeping other destination files. Skip mode also refuses to overwrite files that appeared after preflight. Existing symbolic links are not traversed as destination folders. Source paths that would map to the same destination are rejected. Source files are never removed.
-
-Atomic replacement on a remote server uses the OpenSSH-compatible `posix-rename` SFTP extension. If a server cannot replace a file atomically, Rope keeps the existing file and reports an error instead of deleting it first.
-
-Transfer history is kept for the current app session. Rope has no telemetry, update service, or application network requests other than the SSH connections you initiate. SSH configuration may itself configure proxy commands or other connection behavior.
-
-## Development and verification
-
-Building requires Swift 6, available with Xcode or its Command Line Tools. The app uses the SSH tools included with macOS.
-
-```sh
-./scripts/bundle.sh
-open build/Rope.app
-./scripts/bundle.sh --install  # also replaces the installed app
+```bash
+./scripts/bundle.sh                             # → build/Rope.app
+./scripts/bundle.sh --arch arm64 --arch x86_64    # Apple Silicon and Intel
+./scripts/bundle.sh --install                   # also replaces the installed app
 ./scripts/test.sh
 ROPE_RUN_SSH_TESTS=1 ./scripts/test.sh
 ```
 
-The tests cover SSH parsing and config includes, preferences migration, empty initial state, SFTP browsing, file operations on both sides (create, rename, move, recursive delete without following links, pipelined batches), drag routing and pasteboard contents, folder sorting and filtering, scp argument mapping, concurrency limits, cancellation of all active workers, and literal filename handling. Browser tests run the real protocol against `/usr/libexec/sftp-server` in a temporary folder, without SSH or network access. The opt-in SSH tests start a disposable SFTP-only server on `127.0.0.1`, generate temporary keys, and verify uploads, downloads, folder merging, symbolic links, replacement, cancellation cleanup, and restarting a cancelled copy. Remote shell commands are disabled in that fixture. Tests do not connect to your saved servers. They need permission to run local processes; the opt-in tests also need localhost listening permission.
+The opt-in integration tests use a disposable SFTP-only server on localhost. Run `python3 scripts/ui-fixture.py` for a disposable server with sample files for manual UI checks. Use `ROPE_STATE_DIRECTORY=/path/to/temporary/state` to isolate app preferences.
 
-For manual UI checks, `python3 scripts/ui-fixture.py` creates a disposable local SSH server and prints its connection arguments. Add that connection in Rope and use only its sample files. The fixture includes nested and hidden destination folders for checking Quick Send navigation. Remove the test profile when finished, then enter `stop` in the fixture terminal. `ROPE_STATE_DIRECTORY=/path/to/temporary/state` can be used to isolate app preferences during development.
+## License
 
-`scripts/bundle.sh` creates `build/Rope.app`, converts `Resources/AppIcon.png` into a multi-resolution `.icns`, includes the askpass helper, and verifies the app's ad-hoc signature. The original icon artwork is in `Resources/AppIcon-source.png`.
-
-Protocol and implementation references: [OpenSSH configuration](https://man.openbsd.org/ssh_config), [SFTP v3 protocol](https://www.ietf.org/archive/id/draft-ietf-secsh-filexfer-02.txt), [scp options](https://man.openbsd.org/scp.1), [Apple Services](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/providing.html).
+The project is available under the [MIT License](LICENSE).

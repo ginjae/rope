@@ -8,14 +8,9 @@ Rope starts with **no servers**. Add the connections you want, browse your local
 
 ## Getting started
 
-Requires macOS 14 or later. This source build runs on the Mac's native architecture and is ad-hoc signed.
+Rope runs on macOS 14 or later. Download the macOS ZIP from the [latest release](https://github.com/ginjae/rope/releases/latest), unzip it, and move `Rope.app` to Applications for Finder integration. The ZIP supports Apple Silicon and Intel Macs.
 
-```sh
-./scripts/bundle.sh
-open build/Rope.app
-```
-
-Keep the app in a stable location, such as `/Applications`, for Finder integration. `./scripts/bundle.sh --install` builds the app and replaces the installed copy, or installs it in `/Applications`. The app requires no Python, Homebrew, or third-party Swift packages. Building requires Xcode or its Swift 6 command-line tools.
+The app is ad-hoc signed and has no Apple notarization. If macOS blocks the first launch, see [Apple's guidance on opening apps](https://support.apple.com/en-us/102445).
 
 1. Click **Add Server**.
 2. Choose **SSH Config** to select a named `Host` from `~/.ssh/config`, including its `Include` files. Or choose **SSH Command** and enter a connection such as `ssh -p 2222 -i ~/.ssh/id_ed25519 user@host`.
@@ -91,16 +86,20 @@ Transfer history is kept for the current app session. Rope has no telemetry, upd
 
 ## Development and verification
 
+Building requires Swift 6, available with Xcode or its Command Line Tools. The app uses the SSH tools included with macOS.
+
 ```sh
+./scripts/bundle.sh
+open build/Rope.app
+./scripts/bundle.sh --install  # also replaces the installed app
 ./scripts/test.sh
 ROPE_RUN_SSH_TESTS=1 ./scripts/test.sh
-./scripts/bundle.sh
 ```
 
 The tests cover SSH parsing and config includes, preferences migration, empty initial state, SFTP browsing, file operations on both sides (create, rename, move, recursive delete without following links, pipelined batches), drag routing and pasteboard contents, folder sorting and filtering, scp argument mapping, concurrency limits, cancellation of all active workers, and literal filename handling. Browser tests run the real protocol against `/usr/libexec/sftp-server` in a temporary folder, without SSH or network access. The opt-in SSH tests start a disposable SFTP-only server on `127.0.0.1`, generate temporary keys, and verify uploads, downloads, folder merging, symbolic links, replacement, cancellation cleanup, and restarting a cancelled copy. Remote shell commands are disabled in that fixture. Tests do not connect to your saved servers. They need permission to run local processes; the opt-in tests also need localhost listening permission.
 
 For manual UI checks, `python3 scripts/ui-fixture.py` creates a disposable local SSH server and prints its connection arguments. Add that connection in Rope and use only its sample files. The fixture includes nested and hidden destination folders for checking Quick Send navigation. Remove the test profile when finished, then enter `stop` in the fixture terminal. `ROPE_STATE_DIRECTORY=/path/to/temporary/state` can be used to isolate app preferences during development.
 
-The project follows the existing `usage-overlay` and `vertigo` SwiftPM, native SwiftUI, and app-bundling conventions. `scripts/bundle.sh` creates `build/Rope.app`, converts the transparent 1024px `Resources/AppIcon.png` into a multi-resolution `.icns`, includes the native askpass helper, and verifies its ad-hoc signature. The original icon artwork is in `Resources/AppIcon-source.png`. No distribution certificate or notarization is configured.
+`scripts/bundle.sh` creates `build/Rope.app`, converts `Resources/AppIcon.png` into a multi-resolution `.icns`, includes the askpass helper, and verifies the app's ad-hoc signature. The original icon artwork is in `Resources/AppIcon-source.png`.
 
 Protocol and implementation references: [OpenSSH configuration](https://man.openbsd.org/ssh_config), [SFTP v3 protocol](https://www.ietf.org/archive/id/draft-ietf-secsh-filexfer-02.txt), [scp options](https://man.openbsd.org/scp.1), [Apple Services](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/providing.html).

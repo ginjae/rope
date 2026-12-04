@@ -77,6 +77,7 @@ struct RopeCommands: Commands {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let services = FinderServices()
+    private var isTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = services
@@ -98,28 +99,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isTerminating else { return .terminateLater }
         let store = AppStore.shared
-        guard store.activeTransferCount > 0 else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "Transfers are in progress"
-        alert.informativeText = "Keep Rope open to finish, or quit and cancel the remaining transfers. Completed files are kept. Retrying starts unfinished files from the beginning."
-        alert.addButton(withTitle: "Keep Rope Open")
-        alert.addButton(withTitle: "Quit and Cancel")
-        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-        for item in store.transfers where item.state.isActive { store.cancelTransfer(item.id) }
-        store.remote.disconnect(); store.cancelPreparation()
+        if store.activeTransferCount > 0 {
+            let alert = NSAlert()
+            alert.messageText = "Transfers are in progress"
+            alert.informativeText = "Keep Rope open to finish, or quit and cancel the remaining transfers. Completed files are kept. Retrying starts unfinished files from the beginning."
+            alert.addButton(withTitle: "Keep Rope Open")
+            alert.addButton(withTitle: "Quit and Cancel")
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            for item in store.transfers where item.state.isActive { store.cancelTransfer(item.id) }
+        }
+        isTerminating = true
+        store.remote.disconnect()
+        store.cancelPreparation()
         Task {
             for _ in 0..<80 {
                 if store.activeTransferCount == 0 { break }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            await Task.detached { SSHProcesses.shared.shutdown() }.value
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        AppStore.shared.remote.disconnect(); AppStore.shared.cancelPreparation()
     }
 }
 

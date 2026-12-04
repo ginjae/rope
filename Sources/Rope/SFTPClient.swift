@@ -77,22 +77,26 @@ final class SFTPClient: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.rope.sftp", qos: .userInitiated)
     private let executable: String
     private let arguments: () throws -> [String]
+    private let sshProcesses: SSHProcesses?
     private let cancellation: CancellationToken
     private let timeout: TimeInterval
     private var transport: SFTPTransport?
     private var home = ""
 
-    init(connection: SSHConnection, cancellation: CancellationToken? = nil, timeout: TimeInterval = 120) {
+    init(connection: SSHConnection, cancellation: CancellationToken? = nil, timeout: TimeInterval = 120,
+         sshProcesses: SSHProcesses = .shared) {
         self.cancellation = CancellationToken(parent: cancellation)
         self.timeout = timeout
+        self.sshProcesses = sshProcesses
         executable = "/usr/bin/ssh"
-        arguments = { try connection.arguments(socketDirectory: ToolEnvironment.socketDirectory()) + ["-s", connection.destination, "sftp"] }
+        arguments = { try connection.arguments(socketDirectory: sshProcesses.socketDirectory()) + ["-s", connection.destination, "sftp"] }
     }
 
     /// Also exercises the real protocol against a local sftp-server in integration tests.
     init(executable: String, arguments: [String]) {
         cancellation = CancellationToken()
         timeout = 120
+        sshProcesses = nil
         self.executable = executable
         self.arguments = { arguments }
     }
@@ -100,7 +104,8 @@ final class SFTPClient: @unchecked Sendable {
     func connect() async throws -> String {
         try await perform {
             if self.transport != nil { return self.home }
-            let transport = try SFTPTransport(executable: self.executable, arguments: self.arguments(), cancellation: self.cancellation, timeout: self.timeout)
+            let transport = try SFTPTransport(executable: self.executable, arguments: self.arguments(),
+                cancellation: self.cancellation, timeout: self.timeout, sshProcesses: self.sshProcesses)
             do {
                 try transport.initialize()
                 let home = try transport.realpath(".")
@@ -240,7 +245,8 @@ private final class SFTPTransport {
     private var errorTail = Data()
     private var closed = false
 
-    init(executable: String, arguments: [String], cancellation: CancellationToken, timeout: TimeInterval) throws {
+    init(executable: String, arguments: [String], cancellation: CancellationToken, timeout: TimeInterval,
+         sshProcesses: SSHProcesses?) throws {
         self.cancellation = cancellation
         self.timeout = timeout
         process.executableURL = URL(fileURLWithPath: executable)
@@ -252,7 +258,8 @@ private final class SFTPTransport {
             _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         }
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        try process.run()
+        if let sshProcesses { try sshProcesses.start(process) }
+        else { try process.run() }
         try? input.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
         try? errors.fileHandleForWriting.close()

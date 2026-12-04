@@ -239,7 +239,7 @@ enum TransferEngine {
             }
             let files = work, directories = stagingByParent
             let progress = TransferProgress(total: files.count + skipped, skipped: skipped, update: update)
-            let socket = try ToolEnvironment.socketDirectory()
+            let socket = try SSHProcesses.shared.socketDirectory()
             try await ParallelExecutor.run(count: files.count, limit: min(8, max(1, parallelTransfers)), cancellation: cancellation) { index, worker in
                 let entry = files[index], parent = (files[index].target as NSString).deletingLastPathComponent
                 let temporary = RemotePath.join(directories[parent]!, UUID().uuidString)
@@ -278,7 +278,7 @@ enum TransferEngine {
 
     static func executeSCP(_ plan: SCPPlan, _ cancellation: CancellationToken) async throws -> CommandResult {
         try await Task.detached(priority: .userInitiated) {
-            try CommandRunner.run(plan.executable, plan.arguments, cancellation: cancellation)
+            try CommandRunner.run(plan.executable, plan.arguments, cancellation: cancellation, sshProcesses: .shared)
         }.value
     }
 

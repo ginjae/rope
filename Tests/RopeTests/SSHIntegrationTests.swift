@@ -5,6 +5,41 @@ import XCTest
 
 /// Opt in with ROPE_RUN_SSH_TESTS=1. Uses a disposable localhost SSH server and generated keys only.
 final class SSHIntegrationTests: XCTestCase {
+    func testShutdownClosesOnlyOwnedSSHConnections() async throws {
+        guard ProcessInfo.processInfo.environment["ROPE_RUN_SSH_TESTS"] == "1" else { throw XCTSkip("Requires the disposable localhost SSH fixture.") }
+        let fixture = try SSHFixture()
+        let owner = SSHProcesses(), other = SSHProcesses()
+        defer {
+            owner.shutdown()
+            other.shutdown()
+            fixture.close()
+        }
+        let connection = try SSHConnection.parse(fixture.command)
+        let ownerClient = SFTPClient(connection: connection, sshProcesses: owner)
+        let otherClient = SFTPClient(connection: connection, sshProcesses: other)
+        let ownerDirectory = try owner.socketDirectory(), otherDirectory = try other.socketDirectory()
+        let home = try await ownerClient.connect()
+        _ = try await otherClient.connect()
+
+        func checkMaster(in directory: String) throws -> String {
+            try CommandRunner.run("/usr/bin/ssh", connection.arguments(socketDirectory: directory) + ["-O", "check", connection.destination],
+                                  timeout: 2).checked()
+        }
+        XCTAssertNotEqual(try checkMaster(in: ownerDirectory), try checkMaster(in: otherDirectory))
+        await Task.detached { owner.shutdown() }.value
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ownerDirectory))
+        XCTAssertThrowsError(try checkMaster(in: ownerDirectory))
+        let lateClient = SFTPClient(connection: connection, sshProcesses: owner)
+        do {
+            _ = try await lateClient.connect()
+            XCTFail("Shutdown should prevent a new session.")
+        } catch is CancellationError { }
+        let (otherPath, _) = try await otherClient.list(home)
+        XCTAssertEqual(otherPath, home)
+        XCTAssertNoThrow(try checkMaster(in: otherDirectory))
+    }
+
     func testRealSSHTransfersAndChosenDestination() async throws {
         guard ProcessInfo.processInfo.environment["ROPE_RUN_SSH_TESTS"] == "1" else {
             throw XCTSkip("Set ROPE_RUN_SSH_TESTS=1 to run the disposable localhost SSH integration test.")
@@ -188,7 +223,7 @@ private final class SSHFixture {
     }
 
     func close() {
-        if let connection = try? SSHConnection.parse(command), let sockets = try? ToolEnvironment.socketDirectory() {
+        if let connection = try? SSHConnection.parse(command), let sockets = try? SSHProcesses.shared.socketDirectory() {
             _ = try? CommandRunner.run("/usr/bin/ssh", connection.arguments(socketDirectory: sockets) + ["-O", "exit", connection.destination], timeout: 5)
         }
         CommandRunner.terminate(daemon)

@@ -37,23 +37,13 @@ enum ToolEnvironment {
         }
         return environment
     }
-
-    static func socketDirectory() throws -> String {
-        let path = "/tmp/rope-\(getuid())"
-        if mkdir(path, 0o700) != 0, errno != EEXIST { throw RopeError("Could not create the SSH connection directory.") }
-        var info = stat()
-        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
-              info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
-            throw RopeError("The SSH connection directory is not private: \(path)")
-        }
-        return path
-    }
 }
 
 /// A blocking worker, always called off the main thread. Polling drains output and keeps cancellation bounded.
 enum CommandRunner {
     static func run(_ executable: String, _ arguments: [String], cancellation: CancellationToken = CancellationToken(),
                     timeout: TimeInterval? = nil, environment: [String: String] = [:],
+                    sshProcesses: SSHProcesses? = nil,
                     output: ((String) -> Void)? = nil) throws -> CommandResult {
         try cancellation.check()
         let process = Process(), pipe = Pipe()
@@ -66,7 +56,8 @@ enum CommandRunner {
         process.standardError = pipe
         let fd = pipe.fileHandleForReading.fileDescriptor
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        try process.run()
+        if let sshProcesses { try sshProcesses.start(process) }
+        else { try process.run() }
         try? pipe.fileHandleForWriting.close()
         defer {
             if process.isRunning { terminate(process) }

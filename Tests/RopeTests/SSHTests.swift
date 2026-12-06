@@ -55,4 +55,30 @@ final class SSHTests: XCTestCase {
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         XCTAssertEqual(permissions, 0o600)
     }
+
+    @MainActor func testServerOrderPersistsWithoutChangingSelection() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("servers.json")
+        let first = ServerProfile(name: "First", source: .sshConfig, connection: "first")
+        let second = ServerProfile(name: "Second", source: .sshConfig, connection: "second")
+        let third = ServerProfile(name: "Third", source: .sshConfig, connection: "third")
+        let original = AppStore(preferencesURL: url)
+        for server in [first, second, third] { try original.saveServer(server) }
+        try original.saveParallelTransfers(5)
+
+        let store = AppStore(preferencesURL: url)
+        store.selectedServerID = first.id
+        store.moveServer(first.id, to: 3)
+        XCTAssertEqual(store.preferences.servers, [second, third, first])
+        store.moveServer(first.id, by: 1)
+        XCTAssertEqual(store.preferences.servers, [second, third, first])
+        store.moveServer(first.id, by: -1)
+        XCTAssertEqual(store.preferences.servers, [second, first, third])
+        XCTAssertEqual(store.selectedServer, first)
+
+        let restored = AppStore(preferencesURL: url)
+        XCTAssertEqual(restored.preferences.servers, [second, first, third])
+        XCTAssertEqual(restored.preferences.parallelTransfers, 5)
+    }
 }

@@ -1,5 +1,7 @@
 import AppKit
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Keep property wrappers unambiguous with the macOS 27 SDK, as in Usage Overlay.
 typealias ViewState<Value> = SwiftUI.State<Value>
@@ -101,12 +103,22 @@ private func present<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
 private struct ServerSidebar: View {
     @Bindable var store: AppStore
     @Binding var serverToRemove: ServerProfile?
+    @ViewState private var rowWidth: CGFloat?
 
     var body: some View {
         List(selection: $store.selectedServerID) {
             Section("Servers") {
                 ForEach(store.preferences.servers) { server in
-                    row(server).tag(server.id).contextMenu { menu(server) }
+                    row(server)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { rowWidth = $0 }
+                        .contentShape(Rectangle())
+                        .draggable(ServerDrag(id: server.id)) { dragPreview(server) }
+                        .tag(server.id)
+                        .contextMenu { menu(server) }
+                }
+                .dropDestination(for: ServerDrag.self) { items, index in
+                    guard let item = items.first else { return }
+                    store.moveServer(item.id, to: index)
                 }
             }
         }
@@ -158,6 +170,16 @@ private struct ServerSidebar: View {
         .padding(.vertical, 3)
     }
 
+    private func dragPreview(_ server: ServerProfile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        return row(server)
+            .frame(width: rowWidth)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Color(nsColor: .controlBackgroundColor), in: shape)
+            .overlay { shape.strokeBorder(.primary.opacity(0.14)) }
+    }
+
     @ViewBuilder private func menu(_ server: ServerProfile) -> some View {
         if store.remote.serverID == server.id, store.remote.status != .idle {
             Button("Disconnect") { store.remote.disconnect() }
@@ -168,6 +190,21 @@ private struct ServerSidebar: View {
         }
         Divider()
         Button("Edit Server…") { store.editingServer = server }
+        if store.preferences.servers.count > 1 {
+            Button("Move Up") { store.moveServer(server.id, by: -1) }
+                .disabled(store.preferences.servers.first?.id == server.id)
+            Button("Move Down") { store.moveServer(server.id, by: 1) }
+                .disabled(store.preferences.servers.last?.id == server.id)
+        }
         Button("Remove Server…", role: .destructive) { serverToRemove = server }
+    }
+}
+
+private struct ServerDrag: Codable, Transferable {
+    let id: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.ginjae.rope.server"))
+            .visibility(.ownProcess)
     }
 }

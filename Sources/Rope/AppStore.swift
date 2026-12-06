@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 @Observable @MainActor
 final class AppStore {
@@ -74,6 +75,29 @@ final class AppStore {
             try persist(updated)
             preferences = updated
             if selectedServerID == server.id { selectedServerID = nil; remote.disconnect() }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    func moveServer(_ id: UUID, to insertionIndex: Int) {
+        guard let index = preferences.servers.firstIndex(where: { $0.id == id }),
+              (0...preferences.servers.count).contains(insertionIndex) else { return }
+        moveServer(from: index, to: insertionIndex)
+    }
+
+    func moveServer(_ id: UUID, by offset: Int) {
+        guard let index = preferences.servers.firstIndex(where: { $0.id == id }),
+              preferences.servers.indices.contains(index + offset) else { return }
+        let destination = index + offset
+        moveServer(from: index, to: destination > index ? destination + 1 : destination)
+    }
+
+    private func moveServer(from index: Int, to insertionIndex: Int) {
+        guard insertionIndex != index, insertionIndex != index + 1 else { return }
+        var updated = preferences
+        updated.servers.move(fromOffsets: IndexSet(integer: index), toOffset: insertionIndex)
+        do {
+            try persist(updated)
+            preferences = updated
         } catch { errorMessage = error.localizedDescription }
     }
 

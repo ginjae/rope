@@ -25,6 +25,10 @@
         <key>UTTypeIdentifier</key><string>com.ginjae.rope.item</string>
         <key>UTTypeDescription</key><string>Rope item</string>
         <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict><dict>
+        <key>UTTypeIdentifier</key><string>com.ginjae.rope.server</string>
+        <key>UTTypeDescription</key><string>Rope server</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict></array>
     <key>NSServices</key><array><dict>
         <key>NSMenuItem</key><dict><key>default</key><string>Send with Rope</string></dict>

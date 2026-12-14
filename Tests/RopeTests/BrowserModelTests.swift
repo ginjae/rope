@@ -44,6 +44,20 @@ final class BrowserModelTests: XCTestCase {
         XCTAssertEqual(FileName.untitledFolder(avoiding: ["untitled folder", "untitled folder 2"]), "untitled folder 3")
     }
 
+    func testDragTypesMatchBundleDeclarations() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Info.plist"))
+        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let bundleID = try XCTUnwrap(info["CFBundleIdentifier"] as? String)
+        XCTAssertEqual(bundleID, "io.github.ginjae.rope")
+        let declarations = try XCTUnwrap(info["UTExportedTypeDeclarations"] as? [[String: Any]])
+        let types = Set(declarations.compactMap { $0["UTTypeIdentifier"] as? String })
+        XCTAssertEqual(types, [UTType.ropeItem.identifier, UTType.ropeServer.identifier])
+        XCTAssertEqual(DragItem.pasteboardType.rawValue, "\(bundleID).item")
+        XCTAssertEqual(UTType.ropeServer.identifier, "\(bundleID).server")
+    }
+
     func testDragPasteboardsCarryFileURLsForLocalItemsAndRopeItemsForRemoteOnes() async throws {
         let local = NSPasteboard(name: NSPasteboard.Name("rope-test-\(UUID().uuidString)")), remote = NSPasteboard(name: NSPasteboard.Name("rope-test-\(UUID().uuidString)"))
         defer { local.releaseGlobally(); remote.releaseGlobally() }

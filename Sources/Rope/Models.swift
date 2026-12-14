@@ -124,7 +124,10 @@ enum RemotePath {
     }
 }
 
-extension UTType { static let ropeItem = UTType(exportedAs: "com.ginjae.rope.item") }
+extension UTType {
+    static let ropeItem = UTType(exportedAs: "io.github.ginjae.rope.item")
+    static let ropeServer = UTType(exportedAs: "io.github.ginjae.rope.server")
+}
 
 /// A dragged file or folder. Items on this Mac travel as file URLs, so Finder and other apps accept them;
 /// items on a server travel as this type, which only Rope reads.

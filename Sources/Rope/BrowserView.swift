@@ -204,7 +204,7 @@ private struct ServerDrag: Codable, Transferable {
     let id: UUID
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: UTType(exportedAs: "com.ginjae.rope.server"))
+        CodableRepresentation(contentType: .ropeServer)
             .visibility(.ownProcess)
     }
 }
